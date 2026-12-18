@@ -1,0 +1,57 @@
+{
+  "name": "msc-music",
+  "version": "1.0.0",
+  "description": "MWC/MSC CD music downloader with bundled yt-dlp and FFmpeg.",
+  "main": "desktop.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "electron-builder install-app-deps",
+    "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\prepare-tools.ps1 && electron-builder --win zip --x64"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.mscmusic.downloader",
+    "productName": "MWC-MSC CD Music Downloader",
+    "asar": true,
+    "files": [
+      "desktop.js",
+      "server.js",
+      "cover.js",
+      "public/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/win32-x64",
+        "to": "bin"
+      },
+      {
+        "from": "assets/blank.png",
+        "to": "blank.png"
+      }
+    ],
+    "extraFiles": [
+      {
+        "from": "README.md",
+        "to": "README.md"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "zip",
+      "artifactName": "MWC-MSC-CD-Music-Downloader-${version}-${arch}.${ext}"
+    }
+  }
+}

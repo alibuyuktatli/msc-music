@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MWC/MSC CD Music Downloader</title>
+<style>
+  body { font-family: Segoe UI, sans-serif; background: #1b1d22; color: #e6e6e6; max-width: 860px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 22px; }
+  .card { background: #262a31; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; margin: 8px 0 4px; font-size: 13px; color: #aab; }
+  textarea, input[type=text] { width: 100%; box-sizing: border-box; background: #14161a; color: #eee; border: 1px solid #3a3f49; border-radius: 6px; padding: 8px; }
+  textarea { height: 110px; }
+  button { background: #3b82f6; color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; margin-right: 6px; }
+  button:disabled { background: #555; cursor: wait; }
+  button.sec { background: #3a3f49; }
+  .cds { display: flex; gap: 10px; }
+  .cd { flex: 1; border: 2px solid #3a3f49; border-radius: 8px; padding: 8px; cursor: pointer; font-size: 13px; }
+  .cd.sel { border-color: #3b82f6; background: #1f2a3d; }
+  .cd img { width: 100%; image-rendering: auto; border-radius: 4px; margin-top: 6px; }
+  #log { background: #0d0e11; height: 190px; overflow: auto; font: 12px Consolas, monospace; padding: 8px; border-radius: 6px; white-space: pre-wrap; }
+  progress { width: 100%; height: 14px; }
+  .row { display: flex; gap: 18px; align-items: center; margin-top: 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>🎵 MWC/MSC CD Music Downloader</h1>
+
+<div class="card">
+  <label>Game folder</label>
+  <div style="display:flex;gap:6px"><input type="text" id="game"><button class="sec" onclick="saveGame()">Save</button></div>
+</div>
+
+<div class="card">
+  <label>Target CD</label>
+  <div class="cds" id="cds"></div>
+</div>
+
+<div class="card">
+  <label>YouTube URLs (playlist or individual videos, one URL per line)</label>
+  <textarea id="urls" placeholder="https://www.youtube.com/playlist?list=...&#10;https://www.youtube.com/watch?v=..."></textarea>
+  <label>Album title (leave blank to use the playlist title)</label>
+  <input type="text" id="title">
+  <div class="row">
+    <label style="margin:0"><input type="checkbox" id="makeCover" checked> Create album cover</label>
+    <label style="margin:0"><input type="checkbox" id="clear"> Clear CD folder first</label>
+  </div>
+  <div class="row">
+    <button id="go" onclick="start()">Download</button>
+    <button id="convert" class="sec" onclick="convertToOgg()">Convert folder to OGG</button>
+    <button class="sec" onclick="coverOnly()">Regenerate cover</button>
+  </div>
+</div>
+
+<div class="card">
+  <progress id="bar" value="0" max="100"></progress>
+  <div id="log"></div>
+</div>
+
+<script>
+let sel = 'CD1';
+const $ = (id) => document.getElementById(id);
+
+async function refresh() {
+  const s = await (await fetch('/api/state')).json();
+  $('game').value = s.gamePath;
+  $('cds').innerHTML = s.cds.map((c) => `
+    <div class="cd ${c.cd === sel ? 'sel' : ''}" onclick="pick('${c.cd}')">
+      <b>${c.cd}</b> – ${c.exists ? c.tracks.length + ' tracks' : 'folder not found'}
+      <div style="color:#8a93a5">${c.title || ''}</div>
+      <img src="/api/cover.png?cd=${c.cd}&t=${Date.now()}" onerror="this.style.display='none'">
+    </div>`).join('');
+  $('go').disabled = s.busy;
+  $('convert').disabled = s.busy;
+}
+function pick(cd) { sel = cd; refresh(); }
+async function saveGame() {
+  const r = await fetch('/api/config', { method: 'POST', body: JSON.stringify({ gamePath: $('game').value }) });
+  addLog(r.ok ? 'Folder path saved.' : 'Folder not found.'); refresh();
+}
+function addLog(t) { const l = $('log'); l.textContent += t + '\n'; l.scrollTop = l.scrollHeight; }
+async function start() {
+  const urls = $('urls').value.split('\n');
+  $('go').disabled = true;
+  const r = await fetch('/api/start', { method: 'POST', body: JSON.stringify({
+    urls, cd: sel, title: $('title').value, clear: $('clear').checked, makeCover: $('makeCover').checked }) });
+  if (!r.ok) { addLog('ERROR: ' + (await r.json()).error); $('go').disabled = false; }
+}
+async function convertToOgg() {
+  $('convert').disabled = true;
+  const r = await fetch('/api/convert', { method: 'POST', body: JSON.stringify({ cd: sel }) });
+  if (!r.ok) {
+    addLog('ERROR: ' + (await r.json()).error);
+    $('convert').disabled = false;
+  }
+}
+async function coverOnly() {
+  const r = await fetch('/api/cover', { method: 'POST', body: JSON.stringify({ cd: sel, title: $('title').value }) });
+  addLog(r.ok ? 'Cover regenerated.' : 'Could not generate cover.'); refresh();
+}
+const es = new EventSource('/api/events');
+es.addEventListener('log', (e) => addLog(JSON.parse(e.data).text));
+es.addEventListener('progress', (e) => {
+  const p = JSON.parse(e.data);
+  $('bar').value = ((p.done + p.pct / 100) / p.total) * 100;
+});
+es.addEventListener('done', () => { $('bar').value = 100; refresh(); });
+refresh();
+</script>
+</body>
+</html>
